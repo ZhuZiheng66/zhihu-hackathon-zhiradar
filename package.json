@@ -1,0 +1,14 @@
+{
+  "name": "zhihu-hackathon-zhiradar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "知乎黑客松 S3 赛道01 作品：知界雷达 ZhiRadar — 用个人知识库 + AI 取代平台黑盒推荐算法",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

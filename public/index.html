@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>知界雷达 · ZhiRadar — 个人知识库驱动的 AI 发现晨报</title>
+  <link rel="stylesheet" href="/styles.css?v=topics1" />
+</head>
+<body>
+  <header id="pageHeader" class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">知</div>
+        <div class="brand-text">
+          <span class="brand-name">知界雷达</span>
+          <span class="brand-sub">用个人知识库取代平台黑盒算法</span>
+        </div>
+        <button id="modeBadgeBtn" class="status-pill" type="button" title="查看数据来源说明" aria-haspopup="dialog" disabled>
+          <span class="status-dot"></span>
+          <span id="modeBadgeText">检查中…</span>
+        </button>
+      </div>
+
+      <label class="sample-picker" title="切换知识库或示例专题">
+        <span id="samplePickerLabel" class="sample-label">示例库</span>
+        <select id="sampleKbSelect" class="sample-select" disabled></select>
+      </label>
+    </div>
+  </header>
+
+  <main id="mainContent" class="container">
+    <section class="demo-intro" aria-labelledby="introTitle">
+      <div class="demo-copy">
+        <p class="demo-kicker">知乎黑客松 · 知识发现</p>
+        <h1 id="introTitle">用已有笔记，找到一条新观点</h1>
+        <p id="introDescription">打开就能看。选一个你正在纠结的问题，看笔记里缺了哪个视角。</p>
+      </div>
+      <div class="demo-actions">
+        <button id="startSampleBtn" class="btn btn-primary" type="button" disabled>浏览预设主题</button>
+        <button id="exitSampleBtn" class="btn btn-ghost" type="button" hidden>使用自己的笔记</button>
+      </div>
+    </section>
+
+    <!-- 顶部极简胶囊指挥台 -->
+    <section id="topicSection" class="topic-section" aria-labelledby="topicHeading" hidden>
+      <h2 id="topicHeading">从一个真实问题出发</h2>
+      <div id="topicButtons" class="topic-buttons" role="group" aria-label="选择预设主题"></div>
+      <p id="topicQuestion" class="topic-question"></p>
+    </section>
+
+    <section class="command-bar" aria-label="知识库与算法控制">
+      <div class="command-pills">
+        <button id="openBootstrapBtn" class="pill-btn pill-btn-accent" type="button" aria-haspopup="dialog" disabled>
+          <span class="pill-icon">✨</span>
+          <span>引导建库</span>
+        </button>
+
+        <button id="openKbDrawerBtn" class="pill-btn" type="button" aria-haspopup="dialog" aria-controls="kbDrawer" aria-expanded="false" disabled>
+          <span class="pill-icon">📚</span>
+          <span>我的知识库</span>
+          <span id="noteCountBadge" class="pill-count">0 篇</span>
+        </button>
+
+        <button id="openAlgoDrawerBtn" class="pill-btn" type="button" aria-haspopup="dialog" aria-controls="algoDrawer" aria-expanded="false" disabled>
+          <span class="pill-icon">🎛️</span>
+          <span>推荐规则</span>
+          <span id="algoSummaryBadge" class="pill-meta">均衡 45%</span>
+        </button>
+      </div>
+
+      <button id="discoverBtn" class="btn btn-ghost btn-search" type="button" disabled>
+        AI 替我搜今日新知
+      </button>
+    </section>
+
+    <!-- 阅读流头部：来源筛选 + 一句话透明日志 -->
+    <div class="feed-toolbar">
+      <h2 id="feedHeading" tabindex="-1">今日增量发现</h2>
+      <button id="liveSampleBtn" class="btn btn-ghost btn-search" type="button" hidden>按预设实时搜知乎</button>
+      <div id="sourceTabs" class="source-tabs" role="group" aria-label="按来源筛选">
+        <button class="tab-btn active" data-source="all" aria-pressed="true" type="button" disabled>全部精选</button>
+        <button class="tab-btn" data-source="zhihu_search" aria-pressed="false" type="button" disabled>知乎回答</button>
+        <button class="tab-btn" data-source="zhihu_hot" aria-pressed="false" type="button" disabled>热榜碰撞</button>
+        <button class="tab-btn" data-source="web_search" aria-pressed="false" type="button" disabled>全网前沿</button>
+      </div>
+      <p id="transparentLogBar" class="log-caption" hidden></p>
+    </div>
+    <div id="feedAnnouncement" class="sr-only" role="status"></div>
+
+    <div id="feedFeedback" class="feed-feedback" data-kind="loading">
+      <p id="feedStatusText" role="status">正在加载知界雷达…</p>
+      <button id="retryFeedBtn" class="btn btn-ghost" type="button" hidden>重试</button>
+    </div>
+
+    <!-- 居中单栏极简晨报流 -->
+    <section id="feedList" class="feed-list" aria-labelledby="feedHeading"></section>
+
+    <div id="expandFeedWrap" class="expand-wrap" hidden>
+      <button id="expandFeedBtn" class="btn btn-ghost" type="button">展开其余内容</button>
+    </div>
+  </main>
+
+  <!-- 抽屉遮罩 -->
+  <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
+
+  <!-- 右侧抽屉 1：我的知识库 -->
+  <aside id="kbDrawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="kbDrawerTitle" hidden>
+    <div class="drawer-head">
+      <div>
+        <h2 id="kbDrawerTitle">我的知识库</h2>
+        <p class="drawer-desc">你的认知底色，决定 AI 替你找什么</p>
+      </div>
+      <button class="icon-close" data-close-drawer type="button" aria-label="关闭">×</button>
+    </div>
+
+    <div class="drawer-body">
+      <div class="kb-actions">
+        <button id="openAddNoteBtn" class="btn btn-primary-soft" type="button">+ 新建笔记</button>
+        <button id="fileImportBtn" class="btn btn-ghost" type="button">导入 .md / .txt</button>
+        <input id="fileImportInput" type="file" accept=".md,.txt,.markdown" multiple hidden />
+        <button id="exportKbBtn" class="btn btn-ghost" type="button">导出</button>
+      </div>
+
+      <div id="dropZone" class="drop-zone">
+        拖入本地 Markdown / 文本笔记，立即融入认知画像
+      </div>
+
+      <div class="inline-add" style="margin-top:0;margin-bottom:12px;">
+        <input id="kbSearchInput" type="search" aria-label="搜索笔记" placeholder="搜索我的笔记标题或标签…" />
+      </div>
+
+      <div id="noteList" class="note-list"></div>
+    </div>
+  </aside>
+
+  <!-- 右侧抽屉 2：透明推荐规则 -->
+  <aside id="algoDrawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="algoDrawerTitle" hidden>
+    <div class="drawer-head">
+      <div>
+        <h2 id="algoDrawerTitle">透明推荐算法</h2>
+        <p class="drawer-desc">把平台黑盒变成你亲手可调的白盒规则</p>
+      </div>
+      <button class="icon-close" data-close-drawer type="button" aria-label="关闭">×</button>
+    </div>
+
+    <div class="drawer-body">
+      <div class="algo-group">
+        <div class="algo-group-head">
+          <span class="group-title">正在追问 <small>（加权深挖）</small></span>
+          <button id="reanalyzeBtn" class="btn btn-ghost btn-sm" type="button">重新提炼</button>
+        </div>
+        <div id="focusingChips" class="chip-wrap"></div>
+        <div class="inline-add">
+          <input id="newFocusInput" type="text" aria-label="手动补充关注词" placeholder="手动补充关注词，如：RAG评估" maxlength="24" />
+          <button id="addFocusBtn" class="btn btn-ghost btn-sm" type="button">添加</button>
+        </div>
+      </div>
+
+      <div class="algo-group">
+        <div class="algo-group-head">
+          <span class="group-title">AI 识别的认知盲区 <small>（主动补齐）</small></span>
+        </div>
+        <div id="blindSpotChips" class="chip-wrap"></div>
+      </div>
+
+      <div class="algo-group">
+        <div class="algo-group-head">
+          <span class="group-title">已掌握主题 <small>（默认降权防重复）</small></span>
+        </div>
+        <div id="masteredChips" class="chip-wrap"></div>
+      </div>
+
+      <div class="algo-group">
+        <div class="algo-group-head">
+          <span class="group-title">探索激进度</span>
+          <span id="exploreValueLabel" class="explore-val">45% · 均衡增量</span>
+        </div>
+        <input id="exploreSlider" class="slider" type="range" aria-label="探索激进度" min="0" max="100" value="45" />
+        <div class="slider-scale">
+          <span>稳健延伸</span>
+          <span>均衡增量</span>
+          <span>跨界破圈</span>
+        </div>
+      </div>
+
+      <div class="algo-group">
+        <div class="algo-group-head">
+          <span class="group-title">屏蔽词 <small>（永久过滤）</small></span>
+        </div>
+        <div class="inline-add">
+          <input id="blockedInput" type="text" aria-label="屏蔽词" placeholder="输入不想看到的词，回车添加" maxlength="24" />
+          <button id="addBlockedBtn" class="btn btn-ghost btn-sm" type="button">屏蔽</button>
+        </div>
+        <div id="blockedChips" class="chip-wrap"></div>
+      </div>
+
+      <div class="query-preview">
+        <div class="query-preview-title">AI 本次检索计划（透明可见）</div>
+        <div id="plannedQueriesBox" class="query-preview-body">正在分析知识库…</div>
+      </div>
+
+      <button id="applyAlgoBtn" class="btn btn-primary btn-block" type="button">
+        按新规则重新搜索
+      </button>
+    </div>
+  </aside>
+
+  <!-- 30 秒引导建库弹窗 -->
+  <div id="bootstrapModal" class="modal-backdrop" hidden>
+    <div class="modal-card modal-card-lg" role="dialog" aria-modal="true" aria-labelledby="bootstrapModalTitle">
+      <div class="modal-head">
+        <div>
+          <span class="zhida-pill">30 秒冷启动 · 取代黑盒算法</span>
+          <h3 id="bootstrapModalTitle">告诉我你最近想做成的一件事</h3>
+        </div>
+        <button class="icon-close" data-close-modal="bootstrapModal" type="button" aria-label="关闭">×</button>
+      </div>
+      <form id="bootstrapForm" class="modal-form">
+        <div id="bootStep1">
+          <div class="inspire-row">
+            <span class="inspire-label">快速灵感：</span>
+            <button type="button" class="inspire-chip" data-goal="准备 AI 产品实习作品集与面试">准备 AI 产品实习</button>
+            <button type="button" class="inspire-chip" data-goal="从零做一个有真实流量的 AI 小红书账号">做 AI 小红书账号</button>
+            <button type="button" class="inspire-chip" data-goal="用 AI 工具搭建高效学习与考研复盘流">AI 高效学习备考</button>
+            <button type="button" class="inspire-chip" data-goal="独立开发并上线一个能解决痛点的小产品">独立开发小产品</button>
+          </div>
+          <label style="margin-top:10px;">
+            <span>1. 你最近最想做的事情 / 目标（必填）</span>
+            <input id="bootGoalInput" type="text" required placeholder="例如：我想做一个帮大学生用 AI 高效复盘错题的工具" maxlength="100" />
+          </label>
+          <label style="margin-top:10px;">
+            <span>2. 你目前最卡壳的问题，或已经掌握的基础（选填）</span>
+            <textarea id="bootBlockerInput" rows="2" placeholder="例如：会一点前端，但不知道怎么冷启动找到第一批学生用户…"></textarea>
+          </label>
+        </div>
+
+        <div id="bootStep2" hidden>
+          <div class="clarify-bubble">
+            <strong>AI 帮你聚焦：</strong>
+            <p id="clarifyQuestionText" style="margin:4px 0 0;"></p>
+          </div>
+          <div id="clarifyQuickOptions" class="inspire-row" style="margin:8px 0;"></div>
+          <label>
+            <span>补充你的偏好或直接点击上方选项：</span>
+            <input id="clarifyAnswerInput" type="text" placeholder="例如：优先看面向校园社群冷启动的实操案例" maxlength="120" />
+          </label>
+        </div>
+
+        <p id="bootstrapFeedback" class="inline-feedback" role="status" hidden></p>
+        <div class="modal-foot">
+          <button id="bootstrapSampleBtn" class="btn btn-ghost" type="button">先体验示例</button>
+          <button id="bootstrapClarifyBtn" class="btn btn-primary-soft" type="button">让 AI 先追问聚焦</button>
+          <button id="bootstrapSubmitBtn" class="btn btn-primary" type="submit">生成并 AI 审稿推帖</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 新建笔记弹窗 -->
+  <div id="addNoteModal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="addNoteModalTitle">
+      <div class="modal-head">
+        <h3 id="addNoteModalTitle">新增一条知识库笔记</h3>
+        <button class="icon-close" data-close-modal="addNoteModal" type="button" aria-label="关闭">×</button>
+      </div>
+      <form id="addNoteForm" class="modal-form">
+        <label>
+          <span>笔记标题</span>
+          <input id="noteTitleInput" type="text" required placeholder="例如：我对 AI 搜索产品护城河的思考" maxlength="80" />
+        </label>
+        <label>
+          <span>主题标签（逗号分隔，可选）</span>
+          <input id="noteTagsInput" type="text" placeholder="例如：AI Agent, 个人知识库, 产品体验" maxlength="80" />
+        </label>
+        <label>
+          <span>笔记内容</span>
+          <textarea id="noteContentInput" rows="5" required placeholder="粘贴你的观点、摘录或困惑，AI 会据此提炼认知画像并搜寻增量信息…"></textarea>
+        </label>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" data-close-modal="addNoteModal" type="button">取消</button>
+          <button class="btn btn-primary" type="submit">保存并更新算法画像</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 直答对照拆解弹窗 -->
+  <div id="compareModal" class="modal-backdrop" hidden>
+    <div class="modal-card modal-card-lg" role="dialog" aria-modal="true" aria-labelledby="compareModalTitle">
+      <div class="modal-head">
+        <div>
+          <span class="zhida-pill">笔记 × 新内容 · 观点对照</span>
+          <h3 id="compareModalTitle">正在对照拆解…</h3>
+        </div>
+        <button class="icon-close" data-close-modal="compareModal" type="button" aria-label="关闭">×</button>
+      </div>
+      <div id="compareBody" class="compare-body" aria-live="polite"></div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" data-close-modal="compareModal" type="button">关闭</button>
+        <button id="compareSaveBtn" class="btn btn-primary" type="button" disabled>把新洞察收入知识库</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 数据源与接入说明弹窗 -->
+  <div id="modeModal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modeModalTitle">
+      <div class="modal-head">
+        <h3 id="modeModalTitle">知乎开放平台接入状态</h3>
+        <button class="icon-close" data-close-modal="modeModal" type="button" aria-label="关闭">×</button>
+      </div>
+      <div id="modeModalBody" class="mode-modal-body"></div>
+      <div class="modal-foot">
+        <button class="btn btn-primary" data-close-modal="modeModal" type="button">知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="/app.js?v=topics1"></script>
+</body>
+</html>
