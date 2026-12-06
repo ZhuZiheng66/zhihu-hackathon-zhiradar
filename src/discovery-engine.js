@@ -285,6 +285,37 @@ async function reviewCandidatesWithAi({ candidates, notes, searchQuery, sampleMo
   return { items: finalItems, aiReviewed: true, aiRejectedCount: rejectedCount };
 }
 
+async function planSearchQueriesWithAi({ notes, enabledFocusing, enabledBlind, searchQuery, sampleMode }) {
+  // 只有配置了独立 LLM_API_KEY 且非示例模式才启用 AI 读笔记生成搜词（避免消耗知乎直答每日 100 次额度）
+  if (sampleMode || !process.env.LLM_API_KEY || (!notes.length && !searchQuery)) {
+    return null;
+  }
+
+  const noteSummary = notes
+    .slice(0, 4)
+    .map((n, i) => `${i + 1}. 《${n.title}》：${String(n.content || '').slice(0, 85)}`)
+    .join('\n');
+
+  const systemPrompt = [
+    '你是知识发现搜索规划师。请读懂用户笔记和关注方向，写出两路高质量中文检索词（只输出严格两行，不要引号和解释）：',
+    'ZHIHU: <2-4个适合在知乎搜高赞实操回答的短语，总长不超过22字>',
+    'WEB: <2-4个适合在全网搜最新案例或方法论的短语，总长不超过22字>',
+  ].join('\n');
+
+  const userPrompt = `用户明确需求：${searchQuery || '未单独指定，请依据笔记与规则自动发现'}\n正在追问：${enabledFocusing.join('、') || '无'}\n希望补齐盲区：${enabledBlind.join('、') || '无'}\n近期笔记：\n${noteSummary || '暂无'}`;
+
+  const aiRes = await callAiText({ systemPrompt, userPrompt, timeoutMs: 7000, sampleMode });
+  if (!aiRes.ok || !aiRes.text) return null;
+
+  const zhihuMatch = aiRes.text.match(/^ZHIHU\s*[:：]\s*(.+)$/im);
+  const webMatch = aiRes.text.match(/^WEB\s*[:：]\s*(.+)$/im);
+  const zhihuQuery = zhihuMatch?.[1]?.replace(/["'“”`]/g, '').trim().slice(0, 40) || '';
+  const webQuery = webMatch?.[1]?.replace(/["'“”`]/g, '').trim().slice(0, 40) || '';
+
+  if (!zhihuQuery && !webQuery) return null;
+  return { zhihuQuery, webQuery };
+}
+
 export async function discoverIncremental({
   notes = [],
   profile = null,
@@ -307,10 +338,26 @@ export async function discoverIncremental({
     .filter(Boolean);
 
   const prompt = String(searchQuery || '').trim().slice(0, 180);
-  const zhihuQuery = prompt || [...enabledFocusing.slice(0, 3), ...enabledBlind.slice(0, 2)].join(' ') || '知识库 AI 推荐';
-  const webQuery = prompt || [...enabledBlind.slice(0, 3), ...enabledFocusing.slice(0, 2)].join(' ') || 'AI Agent 前沿';
-
   const preset = sampleMode && TOPIC_PRESETS.find((entry) => entry.id === samplePresetId);
+
+  let aiPlannedQuery = false;
+  let zhihuQuery = prompt || [...enabledFocusing.slice(0, 3), ...enabledBlind.slice(0, 2)].join(' ') || '知识库 AI 推荐';
+  let webQuery = prompt || [...enabledBlind.slice(0, 3), ...enabledFocusing.slice(0, 2)].join(' ') || 'AI Agent 前沿';
+
+  if (!preset && !sampleMode && aiReview !== false) {
+    const aiPlan = await planSearchQueriesWithAi({
+      notes: safeNotes,
+      enabledFocusing,
+      enabledBlind,
+      searchQuery: prompt,
+      sampleMode,
+    });
+    if (aiPlan) {
+      if (aiPlan.zhihuQuery) zhihuQuery = aiPlan.zhihuQuery;
+      if (aiPlan.webQuery) webQuery = aiPlan.webQuery;
+      aiPlannedQuery = true;
+    }
+  }
   const sources = [
     ...(preset ? [['editorial', 'editorial', () => ({ mode: 'demo', reason: 'preset_editorial', items: preset.candidates })]] : []),
     ['zhihu_search', 'zhihuSearch', () => searchZhihu(zhihuQuery, 10, { sampleMode })],
@@ -455,6 +502,7 @@ export async function discoverIncremental({
       webQuery,
       candidateTotal: rawPool.length,
       filteredOutCount,
+      aiPlannedQuery,
       aiReviewed,
       aiRejectedCount,
       returnedCount: Math.min(12, finalItems.length),
