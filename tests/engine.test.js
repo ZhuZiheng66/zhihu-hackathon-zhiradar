@@ -210,9 +210,14 @@ test('parseZhidaFields 兼容混杂 Markdown 与自然语言分段输出', () =>
   assert.equal(fromMixed?.consensus, '共识A');
   assert.equal(fromMixed?.conflict, '冲突B');
 
-  const fromText = parseZhidaFields('第一段共识内容说明，长度足够长。\n\n第二段冲突与边界提醒。\n\n第三段盲区补充。\n\n第四段行动建议。');
-  assert.ok(fromText?.consensus.includes('第一段'));
-  assert.ok(fromText?.conflict.includes('第二段'));
+  const fromSections = parseZhidaFields('一、核心共识\n内容A\n\n二、冲突提醒\n内容B\n\n三、盲区补充\n内容C\n\n四、下一步\n内容D');
+  assert.ok(fromSections?.consensus.includes('内容A'));
+  assert.ok(fromSections?.conflict.includes('内容B'));
+  assert.ok(fromSections?.blindSpotFilled.includes('内容C'));
+  assert.ok(fromSections?.nextAction.includes('内容D'));
+
+  const fromText = parseZhidaFields('第一段共识内容说明，长度足够长，没有小标题的完整分析内容。');
+  assert.ok(fromText?.blindSpotFilled.includes('第一段'));
 });
 
 test('clarifyUserNeed 支持两轮对话澄清并收敛出检索词与初始笔记', async () => {

@@ -186,7 +186,10 @@ function normalizeTitleForDedupe(title) {
     .toLowerCase();
 }
 
-const SPAM_AD_PATTERNS = ['链99', '外链', '软文代发', '代发软文', 'seo优化推广', '加微vx'];
+const SPAM_AD_PATTERNS = [
+  '链99', '外链', '软文代发', '代发软文', 'seo优化推广', '加微vx',
+  '知云题库', '赶考状元', '柯尼卡美能达', '官方旗舰店', '限时特惠', '免费领取资料',
+];
 
 function isLowQualitySpam(item) {
   const hay = `${item.title || ''} ${item.summary || ''} ${item.author || ''}`.toLowerCase();
@@ -198,75 +201,88 @@ async function reviewCandidatesWithAi({ candidates, notes, searchQuery, sampleMo
     return { items: candidates, aiReviewed: false, aiRejectedCount: 0 };
   }
 
-  const topBatch = candidates.slice(0, 10);
-  const restBatch = candidates.slice(10);
+  const topBatch = candidates.slice(0, 8);
+  const restBatch = candidates.slice(8);
   const noteBrief = notes
-    .slice(0, 4)
-    .map((n, i) => `${i + 1}. 《${n.title}》：${String(n.content || '').slice(0, 90)}`)
+    .slice(0, 3)
+    .map((n, i) => `${i + 1}. 《${n.title}》：${String(n.content || '').slice(0, 80)}`)
     .join('\n');
 
   const candidateBrief = topBatch
     .map(
       (c, i) =>
-        `[${i + 1}] id="${c.id}" | 来源=${c.sourceLabel} | 标题=《${c.title}》 | 摘要=${String(c.summary || '').slice(0, 130)}`,
+        `[${i + 1}] 来源=${c.sourceLabel} | 标题=《${c.title}》 | 摘要=${String(c.summary || '').slice(0, 110)}`,
     )
     .join('\n');
 
   const systemPrompt = [
-    '你是用户的私人知识审稿官，负责替用户通读搜出来的候选帖子，把关质量并取代黑盒算法。',
-    '请严格输出 JSON 数组（不要加 markdown 代码块或其他废话），每个元素对应一条候选：',
-    '{"id":"候选id","keep":true或false,"score":0到100整数,"tag":"补盲区|反方观点|前沿进展|深度延伸|热榜碰撞","why":"用一句人话说明这篇具体哪个方法或观点能帮到用户当前需求，25-55字"}',
-    '审稿标准：1. 明显跑偏行业（如用户做校园AI产品却推二手车/线下开店/抖店/纯营销软文）必须设 keep=false；2. 真正有实操方法、数据对比或反方提醒的留下来并给高分。',
+    '你是用户的私人知识审稿官，请通读以下候选帖子并严格按每行一条的格式输出审稿结果（不要输出其他废话）：',
+    '格式1（保留）：KEEP | 序号 | 0-100分 | 标签(补盲区/反方观点/前沿进展/深度延伸) | 一句话推荐理由(20-45字，说明对用户当前需求的具体帮助)',
+    '格式2（淘汰）：DROP | 序号 | 淘汰原因',
+    '淘汰标准：产品推广软文、新闻通稿、与用户核心需求完全无关的跑偏行业帖必须 DROP。',
   ].join('\n');
 
   const userPrompt = `用户当前目标/检索需求：${searchQuery || '结合知识库寻找增量新知'}\n用户已有笔记：\n${noteBrief || '暂无笔记'}\n\n待审稿候选列表：\n${candidateBrief}`;
 
-  const aiRes = await callAiText({ systemPrompt, userPrompt, timeoutMs: 12000, sampleMode });
+  const aiRes = await callAiText({ systemPrompt, userPrompt, timeoutMs: 18000, sampleMode });
   if (!aiRes.ok || !aiRes.text) {
     return { items: candidates, aiReviewed: false, aiRejectedCount: 0 };
   }
 
-  try {
-    const cleaned = aiRes.text.replace(/^```(?:json)?\s*|\s*```$/gi, '').trim();
-    const arrMatch = cleaned.match(/\[[\s\S]*\]/);
-    if (!arrMatch) {
-      return { items: candidates, aiReviewed: false, aiRejectedCount: 0 };
-    }
-    const reviews = JSON.parse(arrMatch[0]);
-    if (!Array.isArray(reviews)) {
-      return { items: candidates, aiReviewed: false, aiRejectedCount: 0 };
-    }
+  const lines = aiRes.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const decisionMap = new Map();
 
-    const reviewMap = new Map(reviews.filter((r) => r && r.id).map((r) => [String(r.id), r]));
-    let rejectedCount = 0;
-    const reviewed = [];
-
-    for (const item of topBatch) {
-      const r = reviewMap.get(item.id);
-      if (!r) {
-        reviewed.push(item);
-        continue;
+  for (const line of lines) {
+    const keepMatch = line.match(/^KEEP\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*([^|]+)\|\s*(.+)$/i);
+    if (keepMatch) {
+      const idx = Number(keepMatch[1]) - 1;
+      if (idx >= 0 && idx < topBatch.length) {
+        decisionMap.set(idx, {
+          keep: true,
+          score: Number(keepMatch[2]),
+          tag: keepMatch[3].trim(),
+          why: keepMatch[4].trim(),
+        });
       }
-      if (r.keep === false) {
-        rejectedCount += 1;
-        continue;
-      }
-      reviewed.push({
-        ...item,
-        incrementalScore: Number.isFinite(Number(r.score)) ? Number(r.score) : item.incrementalScore,
-        incrementalTag: typeof r.tag === 'string' && r.tag.trim() ? r.tag.trim() : item.incrementalTag,
-        whyRecommend: typeof r.why === 'string' && r.why.trim().length >= 8 ? r.why.trim() : item.whyRecommend,
-        aiReviewed: true,
-      });
+      continue;
     }
+    const dropMatch = line.match(/^DROP\s*\|\s*(\d+)/i);
+    if (dropMatch) {
+      const idx = Number(dropMatch[1]) - 1;
+      if (idx >= 0 && idx < topBatch.length) {
+        decisionMap.set(idx, { keep: false });
+      }
+    }
+  }
 
-    // 如果全部被严苛审稿毙掉，保底保留原分数最高的 2 条避免白屏
-    const finalItems = reviewed.length > 0 ? [...reviewed, ...restBatch] : candidates.slice(0, 3);
-    finalItems.sort((a, b) => b.incrementalScore - a.incrementalScore);
-    return { items: finalItems, aiReviewed: true, aiRejectedCount: rejectedCount };
-  } catch {
+  if (decisionMap.size === 0) {
     return { items: candidates, aiReviewed: false, aiRejectedCount: 0 };
   }
+
+  let rejectedCount = 0;
+  const reviewed = [];
+  topBatch.forEach((item, idx) => {
+    const d = decisionMap.get(idx);
+    if (!d) {
+      reviewed.push(item);
+      return;
+    }
+    if (!d.keep) {
+      rejectedCount += 1;
+      return;
+    }
+    reviewed.push({
+      ...item,
+      incrementalScore: Number.isFinite(d.score) ? d.score : item.incrementalScore,
+      incrementalTag: d.tag || item.incrementalTag,
+      whyRecommend: d.why.length >= 6 ? d.why : item.whyRecommend,
+      aiReviewed: true,
+    });
+  });
+
+  const finalItems = reviewed.length > 0 ? [...reviewed, ...restBatch] : candidates.slice(0, 3);
+  finalItems.sort((a, b) => b.incrementalScore - a.incrementalScore);
+  return { items: finalItems, aiReviewed: true, aiRejectedCount: rejectedCount };
 }
 
 export async function discoverIncremental({

@@ -379,15 +379,28 @@ export function parseZhidaFields(content) {
     if (extracted) return extracted;
   }
 
-  // 3. 自然语言 / Markdown 兜底解析（不再轻易掉回本地假模板）
+  // 3. 自然语言 / Markdown 兜底解析：按大标题分节（避免把小标题和正文拆错位）
   if (stripped.length >= 24) {
     const cleanText = stripped.replace(/[#*`>]/g, '').replace(/\n{3,}/g, '\n\n').trim();
-    const parts = cleanText.split(/\n{2,}/).map((s) => s.trim()).filter(Boolean);
+    const sections = cleanText
+      .split(/\n(?=(?:[一二三四五六七八九十]+、|[1-4][.、]\s*|【))/)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 8);
+
+    if (sections.length >= 3) {
+      return {
+        consensus: sections[0],
+        conflict: sections[1],
+        blindSpotFilled: sections[2],
+        nextAction: sections.slice(3).join('\n') || '如果这条观点有启发，可点击「收入知识库」沉淀。',
+      };
+    }
+
     return {
-      consensus: parts[0] || cleanText.slice(0, 140),
-      conflict: parts[1] || '知乎直答提示：落地时需结合自身场景验证边界条件与成本收益。',
-      blindSpotFilled: parts[2] || cleanText.slice(0, 220),
-      nextAction: parts[3] || '可点击「收入知识库」，将该洞察纳入后续个性化检索上下文。',
+      consensus: '知乎直答已结合你的笔记完成实时分析（详见下方综合拆解）。',
+      conflict: '直答提醒：落地时需结合自身场景验证边界条件与真实成本。',
+      blindSpotFilled: cleanText.slice(0, 420),
+      nextAction: '如果这条分析对你有启发，可点击「收入知识库」沉淀。',
     };
   }
 
