@@ -31,7 +31,7 @@
 - [x] 新增「30 秒引导建库」冷启动流程 + `PUBLIC_MODE` 公网隐私隔离与 IP 限流保护（已通过临时公网隧道验证可用）
 - [x] 2026-12-03 已完成首尔云端服务部署（`site-zhihu-radar.service` active，端口 `3088`，`PUBLIC_MODE=true`，一键脚本 `deploy/deploy-site-d.ps1`，Caddy 配置 `radar.ziheng.site`）
 - [x] 2026-12-03 10:47（Asia/Shanghai）已在 DNSPod 添加 `radar` A 记录 `43.155.206.67`（TTL 600，默认线路），公网 DNS 已生效，Let’s Encrypt 证书签发成功，`https://radar.ziheng.site` 首页与 `/api/status` 均返回 200（`ok:true`，`mode:live`，`publicMode:true`）
-- [x] 2026-12-06 深夜接入独立高速模型（`gpt-6.2-sol`）并上线 `https://radar.ziheng.site`：线上实测满血跑通「真 AI 读笔记定搜词（`aiPlannedQuery: true`）+ 真 AI 审稿官逐篇把关（`aiReviewed: true`，当场淘汰 4 篇软文/跑偏帖并生成定制推荐理由）」
+- [x] 2026-12-06 深夜接入独立高速模型（`gpt-6.2-sol` 主通道 + DeepSeek 官方 `deepseek-chat` 自动备用通道 + 公网每日 120 次全局封顶保护）并上线 `https://radar.ziheng.site`：线上实测满血跑通「真 AI 读笔记定搜词（`aiPlannedQuery: true`）+ 真 AI 审稿官逐篇把关（`aiReviewed: true`）」
 - [x] 2026-12-06 已推送开源仓库 `https://github.com/ZhuZiheng66/zhihu-hackathon-zhiradar`（严格排除 `.env.local`）
 - [x] 2026-12-06 已生成并完善《产品说明计划书》（`PRODUCT_PROPOSAL.md`）
 - [ ] 今天上午（12 月 7 日 10:00 前）在知乎黑客松页面填入线上体验链接、GitHub 仓库链接与计划书完成提交

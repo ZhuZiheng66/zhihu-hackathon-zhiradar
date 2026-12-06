@@ -407,8 +407,24 @@ export function parseZhidaFields(content) {
   return null;
 }
 
+let dailyLlmCounter = { date: '', count: 0 };
+
+function consumePublicDailyLlmBudget() {
+  if (process.env.PUBLIC_MODE !== 'true') return true;
+  const limit = Math.max(1, Number(process.env.LLM_DAILY_LIMIT) || 120);
+  const today = new Date().toISOString().slice(0, 10);
+  if (dailyLlmCounter.date !== today) {
+    dailyLlmCounter = { date: today, count: 0 };
+  }
+  if (dailyLlmCounter.count >= limit) {
+    return false;
+  }
+  dailyLlmCounter.count += 1;
+  return true;
+}
+
 /**
- * 统一轻量 AI 文本调用（优先独立 LLM_API_KEY，未配则复用知乎直答 zhida-fast-1p5）
+ * 统一轻量 AI 文本调用（主通道 -> 备用 DeepSeek 通道 -> 知乎直答兜底，含公网每日全局封顶）
  */
 export async function callAiText({
   systemPrompt,
@@ -420,35 +436,53 @@ export async function callAiText({
     return { ok: false, reason: 'sample_mode', text: '' };
   }
 
-  const llmBase = (process.env.LLM_API_BASE || '').replace(/\/+$/, '');
-  const llmKey = (process.env.LLM_API_KEY || '').trim();
-  const llmModel = (process.env.LLM_MODEL || 'gpt-4o-mini').trim();
+  const channels = [];
+  const primaryBase = (process.env.LLM_API_BASE || '').replace(/\/+$/, '');
+  const primaryKey = (process.env.LLM_API_KEY || '').trim();
+  const primaryModel = (process.env.LLM_MODEL || 'gpt-4o-mini').trim();
+  if (primaryBase && primaryKey) {
+    channels.push({ base: primaryBase, key: primaryKey, model: primaryModel });
+  }
 
-  if (llmBase && llmKey) {
-    const { json, reason } = await fetchJson(
-      `${llmBase}/chat/completions`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${llmKey}`,
-        },
-        body: JSON.stringify({
-          model: llmModel,
-          temperature: 0.3,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt },
-          ],
-        }),
-      },
-      timeoutMs,
-    );
-    const text = json?.choices?.[0]?.message?.content;
-    if (typeof text === 'string' && text.trim()) {
-      return { ok: true, reason: null, text: text.trim(), model: llmModel };
+  const fbBase = (process.env.LLM_FALLBACK_API_BASE || '').replace(/\/+$/, '');
+  const fbKey = (process.env.LLM_FALLBACK_API_KEY || '').trim();
+  const fbModel = (process.env.LLM_FALLBACK_MODEL || 'deepseek-chat').trim();
+  if (fbBase && fbKey) {
+    channels.push({ base: fbBase, key: fbKey, model: fbModel });
+  }
+
+  if (channels.length > 0) {
+    if (!consumePublicDailyLlmBudget()) {
+      return { ok: false, reason: 'daily_limit', text: '' };
     }
-    return { ok: false, reason: reason || 'invalid_response', text: '' };
+    let lastReason = 'upstream_error';
+    for (const ch of channels) {
+      const { json, reason } = await fetchJson(
+        `${ch.base}/chat/completions`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${ch.key}`,
+          },
+          body: JSON.stringify({
+            model: ch.model,
+            temperature: 0.3,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt },
+            ],
+          }),
+        },
+        timeoutMs,
+      );
+      const text = json?.choices?.[0]?.message?.content;
+      if (typeof text === 'string' && text.trim()) {
+        return { ok: true, reason: null, text: text.trim(), model: ch.model };
+      }
+      lastReason = reason || 'invalid_response';
+    }
+    return { ok: false, reason: lastReason, text: '' };
   }
 
   const { baseUrl, apiKey, zhidaModel } = getZhihuConfig();

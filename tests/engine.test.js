@@ -20,6 +20,8 @@ delete process.env.ZHIHU_ACCESS_SECRET;
 delete process.env.ZHIHU_API_KEY;
 delete process.env.LLM_API_KEY;
 delete process.env.LLM_API_BASE;
+delete process.env.LLM_FALLBACK_API_KEY;
+delete process.env.LLM_FALLBACK_API_BASE;
 
 test('analyzeKnowledgeBase 能提炼掌握、追问与盲区标签', () => {
   const notes = SAMPLE_KBS[0].notes;
