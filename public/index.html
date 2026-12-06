@@ -116,13 +116,15 @@
     <div class="drawer-body">
       <div class="kb-actions">
         <button id="openAddNoteBtn" class="btn btn-primary-soft" type="button">+ 新建笔记</button>
-        <button id="fileImportBtn" class="btn btn-ghost" type="button">导入 .md / .txt</button>
+        <button id="fileImportBtn" class="btn btn-ghost" type="button">选文件 (.md/.txt)</button>
+        <button id="folderImportBtn" class="btn btn-ghost" type="button" title="直接选择整个 Obsidian 或 Markdown 文件夹">📂 导入文件夹</button>
         <input id="fileImportInput" type="file" accept=".md,.txt,.markdown" multiple hidden />
+        <input id="folderImportInput" type="file" webkitdirectory directory multiple hidden />
         <button id="exportKbBtn" class="btn btn-ghost" type="button">导出</button>
       </div>
 
-      <div id="dropZone" class="drop-zone">
-        拖入本地 Markdown / 文本笔记，立即融入认知画像
+      <div id="dropZone" class="drop-zone" role="button" tabindex="0" title="点击打开文件管理器选择笔记">
+        点击打开文件管理，或拖入 .md / .txt 笔记（导入文件夹自动跳过私密目录）
       </div>
 
       <div class="inline-add" style="margin-top:0;margin-bottom:12px;">

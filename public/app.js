@@ -973,6 +973,7 @@ function bindModalsAndInputs() {
   el('modeBadgeBtn').addEventListener('click', () => showModal('modeModal'));
   el('openAddNoteBtn').addEventListener('click', () => showModal('addNoteModal', 'noteTitleInput'));
   el('fileImportBtn').addEventListener('click', () => el('fileImportInput').click());
+  el('folderImportBtn').addEventListener('click', () => el('folderImportInput').click());
 
   el('addNoteForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -999,10 +1000,53 @@ function bindModalsAndInputs() {
     showToast('新笔记已入库');
   });
 
-  const importFiles = async (fileList) => {
-    const files = [...fileList].filter((f) => /\.(md|markdown|txt)$/i.test(f.name));
+  const parseMarkdownMeta = (rawText, relPath) => {
+    const text = String(rawText || '').replace(/^\uFEFF/, '');
+    const fmMatch = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+    const tags = [];
+    let body = text;
+    if (fmMatch) {
+      const fm = fmMatch[1];
+      body = text.slice(fmMatch[0].length);
+      const inlineTags = fm.match(/^tags:\s*\[([^\]]*)\]/m);
+      if (inlineTags) {
+        for (const t of inlineTags[1].split(/[,，]/)) {
+          const clean = t.trim().replace(/^["']|["']$/g, '');
+          if (clean) tags.push(clean);
+        }
+      } else {
+        const listMatch = fm.match(/^tags:\s*\r?\n((?:\s*-\s*.+\r?\n?)+)/m);
+        if (listMatch) {
+          for (const line of listMatch[1].split(/\r?\n/)) {
+            const item = line.replace(/^\s*-\s*/, '').trim().replace(/^["']|["']$/g, '');
+            if (item) tags.push(item);
+          }
+        }
+      }
+    }
+    if (!tags.length && relPath) {
+      const folder = relPath.split('/')[0];
+      if (folder && !folder.endsWith('.md')) tags.push(folder);
+    }
+    const cleanBody = body.replace(/!\[\[[^\]]+\]\]/g, '').replace(/\r?\n{3,}/g, '\n\n').trim();
+    return {
+      tags: tags.length ? [...new Set(tags)].slice(0, 5) : ['本地导入'],
+      content: cleanBody.slice(0, 600),
+    };
+  };
+
+  const isForbiddenRelPath = (rel) => {
+    const parts = String(rel || '').split(/[\\/]+/);
+    return parts.some((s) => s === '03-私密' || s.includes('私密') || s === '.obsidian' || s === '.agent' || s === '附件' || s === 'node_modules' || s === '.git');
+  };
+
+  const importFiles = async (fileList, { replaceSample = false } = {}) => {
+    const files = [...fileList]
+      .filter((f) => /\.(md|markdown|txt)$/i.test(f.name) && !isForbiddenRelPath(f.webkitRelativePath || f.name))
+      .sort((a, b) => (b.lastModified || 0) - (a.lastModified || 0))
+      .slice(0, 50);
     if (!files.length) {
-      showToast('请上传 .md 或 .txt 笔记文件');
+      showToast('未找到可导入的 .md 或 .txt 笔记文件');
       return;
     }
     const sampleSession = state.sampleSession;
@@ -1012,24 +1056,36 @@ function bindModalsAndInputs() {
       for (const file of files) {
         const text = await file.text();
         const title = file.name.replace(/\.(md|markdown|txt)$/i, '');
-        imports.unshift({
+        const { tags, content } = parseMarkdownMeta(text, file.webkitRelativePath || '');
+        if (!content) continue;
+        imports.push({
           id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           title,
-          tags: ['本地导入'],
-          content: text.slice(0, 2000),
-          updatedAt: new Date().toISOString().slice(0, 10),
+          tags,
+          content,
+          updatedAt: new Date(file.lastModified || Date.now()).toISOString().slice(0, 10),
         });
       }
     } catch {
       showToast('暂时无法读取选中的文件，请重新选择');
       return;
     }
+    if (!imports.length) {
+      showToast('选中的笔记内容为空');
+      return;
+    }
     if (sampleSession !== state.sampleSession || activeSampleId !== state.activeSampleId) return;
-    state.notes.unshift(...imports);
+    if (replaceSample && state.sampleSession) {
+      endSample(false);
+      state.activeSampleId = 'custom-bootstrap';
+      state.notes = imports;
+    } else {
+      state.notes.unshift(...imports);
+    }
     saveLocalState();
-    renderNotes();
+    renderWorkspace();
     await analyzeAndDiscover();
-    showToast(`成功导入 ${files.length} 篇笔记`);
+    showToast(`成功导入 ${imports.length} 篇笔记`);
   };
 
   el('fileImportInput').addEventListener('change', (e) => {
@@ -1037,7 +1093,19 @@ function bindModalsAndInputs() {
     e.target.value = '';
   });
 
+  el('folderImportInput').addEventListener('change', (e) => {
+    if (e.target.files?.length) importFiles(e.target.files, { replaceSample: true });
+    e.target.value = '';
+  });
+
   const dropZone = el('dropZone');
+  dropZone.addEventListener('click', () => el('fileImportInput').click());
+  dropZone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      el('fileImportInput').click();
+    }
+  });
   dropZone.addEventListener('dragover', (e) => {
     e.preventDefault();
     dropZone.classList.add('drag-over');

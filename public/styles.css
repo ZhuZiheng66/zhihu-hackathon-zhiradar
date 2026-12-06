@@ -1257,3 +1257,11 @@ body.overlay-open {
   z-index: 2;
   box-shadow: 0 -8px 16px rgba(255, 255, 255, 0.94);
 }
+
+.drop-zone {
+  cursor: pointer;
+}
+.drop-zone:hover {
+  border-color: var(--zhihu-blue);
+  color: var(--zhihu-blue);
+}
